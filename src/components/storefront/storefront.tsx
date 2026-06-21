@@ -12,10 +12,6 @@ import { SortOption } from '@/lib/product/filter/buildClause';
 import Button from '../ui/button';
 import ProductCardSkeleton from '../shared/product-card/productCardSkeleton';
 import QuickLinksSelect from './quickLinks';
-import {
-  OneColumnIcon,
-  TwoColumnIcon,
-} from '../shared/product-card/gridColSelectionIcons';
 
 type ImageJson = {
   src: string;
@@ -43,8 +39,6 @@ interface StorefrontProps {
   user: User | null;
 }
 
-type MobileGridColumnsOption = 1 | 2;
-
 export default function Storefront({ user }: StorefrontProps) {
   const { queryParams, setQueryParams } = useStoreFrontQueryParams();
   const [filters, setFilters] = useState<FilterOption>(queryParams.filters);
@@ -65,9 +59,6 @@ export default function Storefront({ user }: StorefrontProps) {
     useState<boolean>(false);
 
   const [showScrollToTop, setShowScrollToTop] = useState<boolean>(false);
-  const [mobileGridColumns, setMobileGridColumns] = useState<
-    MobileGridColumnsOption | undefined
-  >(undefined);
 
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -79,30 +70,6 @@ export default function Storefront({ user }: StorefrontProps) {
       block: 'start',
     });
   }, [currentPage, isPending]);
-
-  useEffect(() => {
-    if (isMobileUA === undefined) return;
-    if (!isMobileUA) {
-      setMobileGridColumns(undefined);
-      return;
-    }
-
-    const saved = localStorage.getItem('storefront.mobileGridColumns');
-    if (saved === '1' || saved === '2') {
-      setMobileGridColumns(Number(saved) as MobileGridColumnsOption);
-    } else {
-      setMobileGridColumns(2);
-    }
-  }, [isMobileUA]);
-
-  useEffect(() => {
-    if (isMobileUA && mobileGridColumns !== undefined) {
-      localStorage.setItem(
-        'storefront.mobileGridColumns',
-        String(mobileGridColumns)
-      );
-    }
-  }, [isMobileUA, mobileGridColumns]);
 
   // show button after user scrolls ~300px
   useEffect(() => {
@@ -235,17 +202,9 @@ export default function Storefront({ user }: StorefrontProps) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleMobileGridColumnsChange = (
-    desiredColumns: MobileGridColumnsOption
-  ) => {
-    setMobileGridColumns(desiredColumns);
-  };
-
-  const mobileCols = mobileGridColumns ?? 2;
-  const gridClassName =
-    mobileCols === 1
-      ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4'
-      : 'grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4';
+  const gridClassName = isMobileUA
+    ? 'grid grid-cols-1 gap-4'
+    : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4';
 
   return (
     <div className="p-6 mt-1 bg-gray-100">
@@ -274,29 +233,6 @@ export default function Storefront({ user }: StorefrontProps) {
         )}
 
         <div className="flex items-center justify-between h-6 ml-auto gap-3">
-          {isMobileUA && (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="smart"
-                onClick={() => handleMobileGridColumnsChange(1)}
-                aria-pressed={mobileGridColumns === 1}
-                className={mobileGridColumns === 1 ? 'ring-1 ring-black' : ''}
-                title="Show 1 item per row"
-              >
-                <OneColumnIcon />
-              </Button>
-              <Button
-                variant="smart"
-                onClick={() => handleMobileGridColumnsChange(2)}
-                aria-pressed={mobileGridColumns === 2}
-                className={mobileGridColumns === 2 ? 'ring-1 ring-black' : ''}
-                title="Show 2 items per row"
-              >
-                <TwoColumnIcon />
-              </Button>
-            </div>
-          )}
-
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}
