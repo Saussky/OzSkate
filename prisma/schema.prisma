@@ -13,12 +13,15 @@ datasource db {
 // Auth
 
 model user {
-  id              String    @id @default(cuid())
-  email           String    @unique
-  username        String    @unique
+  id              String         @id @default(cuid())
+  email           String         @unique
+  username        String         @unique
   hashed_password String
   sessions        session[]
-  admin           Boolean   @default(false)
+  admin           Boolean        @default(false)
+  skateTricks     SkateTrick[]
+  skateSessions   SkateSession[]
+  skateAttempts   SkateAttempt[]
 }
 
 model session {
@@ -44,23 +47,23 @@ model shop {
 }
 
 model product {
-  id          String    @id @default(cuid())
-  shopId      Int
-  shop        shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  title       String
-  handle      String
-  description String?
-  vendor      String?
-  productType String?
-  parentType  String?
-  childType   String?
-  tags        String?
-  image       Json?
-  variants    variant[] // One-to-many relationship with Variant
-  createdAt   DateTime  @default(now())
-  updatedAt         DateTime @updatedAt
-  shopifyUpdatedAt  DateTime
-  publishedAt DateTime
+  id               String    @id @default(cuid())
+  shopId           Int
+  shop             shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  title            String
+  handle           String
+  description      String?
+  vendor           String?
+  productType      String?
+  parentType       String?
+  childType        String?
+  tags             String?
+  image            Json?
+  variants         variant[] // One-to-many relationship with Variant
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  shopifyUpdatedAt DateTime
+  publishedAt      DateTime
 
   onSale             Boolean
   on_sale_variant_id String? // Null if no variants are on sale 
@@ -81,18 +84,17 @@ model product {
   @@index([shopifyUpdatedAt])
 }
 
-
 model ProductDuplicate {
-  id               String            @id @default(cuid())
-  masterProductId   String
+  id                 String          @id @default(cuid())
+  masterProductId    String
   duplicateProductId String
-  status           DuplicateStatus  @default(suspected)
-  reasons          Json?            // optional JSON field for similarity reasons
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  status             DuplicateStatus @default(suspected)
+  reasons            Json? // optional JSON field for similarity reasons
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  masterProduct      product        @relation("MasterProductDuplicates", fields: [masterProductId], references: [id], onDelete: Cascade)
-  duplicateProduct   product        @relation("DuplicateProductDuplicates", fields: [duplicateProductId], references: [id], onDelete: Cascade)
+  masterProduct    product @relation("MasterProductDuplicates", fields: [masterProductId], references: [id], onDelete: Cascade)
+  duplicateProduct product @relation("DuplicateProductDuplicates", fields: [duplicateProductId], references: [id], onDelete: Cascade)
 
   @@unique([masterProductId, duplicateProductId])
 }
@@ -136,27 +138,27 @@ model VendorRule {
   id             String   @id @default(cuid())
   vendorPattern  String
   // The vendor name that should be used when the pattern is matched.
-  standardVendor String 
+  standardVendor String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }
 
 model ProductUpdateLog {
-  id           Int          @id @default(autoincrement())
-  shopId       Int?         // Shop ID (optional in case shop is removed)
-  shopName     String?      // Name of the shop at time of update
-  productId    String?      // Product ID (cuid from Shopify, optional in case product is removed)
-  productTitle String?      // Product title at time of update
-  variantId    String?      // Variant ID (if a specific variant was affected)
-  variantTitle String?      // Variant title at time of update
-  changeType   UpdateType   // Type of change (enum defined below)
-  description  String       // Description of what changed
-  createdAt    DateTime     @default(now())
+  id           Int        @id @default(autoincrement())
+  shopId       Int? // Shop ID (optional in case shop is removed)
+  shopName     String? // Name of the shop at time of update
+  productId    String? // Product ID (cuid from Shopify, optional in case product is removed)
+  productTitle String? // Product title at time of update
+  variantId    String? // Variant ID (if a specific variant was affected)
+  variantTitle String? // Variant title at time of update
+  changeType   UpdateType // Type of change (enum defined below)
+  description  String // Description of what changed
+  createdAt    DateTime   @default(now())
 
   // Establish relations (optional to allow logs to remain even if product/variant is deleted)
-  product product? @relation("Product_UpdateLogs", fields: [productId],   references: [id], onDelete: SetNull)
-  shop    shop?    @relation("Shop_UpdateLogs",    fields: [shopId],     references: [id], onDelete: SetNull)
-  variant variant? @relation("Variant_UpdateLogs", fields: [variantId],  references: [id], onDelete: SetNull)
+  product product? @relation("Product_UpdateLogs", fields: [productId], references: [id], onDelete: SetNull)
+  shop    shop?    @relation("Shop_UpdateLogs", fields: [shopId], references: [id], onDelete: SetNull)
+  variant variant? @relation("Variant_UpdateLogs", fields: [variantId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
 }
@@ -169,4 +171,63 @@ enum UpdateType {
   VARIANT_DELETED
   VARIANT_UPDATED
   SALE_STATUS_CHANGED
+}
+
+enum SkateResult {
+  DID_NOT_LAND
+  LANDED_GROSS
+  LANDED_SLOPPY
+  LANDED_FINE
+  LANDED_GOOD
+  LANDED_BUTTERY
+}
+
+model SkateTrick {
+  id             String         @id @default(cuid())
+  userId         String
+  user           user           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  normalizedName String
+  attempts       SkateAttempt[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([userId, normalizedName])
+  @@index([userId, name])
+}
+
+model SkateSession {
+  id        String         @id @default(cuid())
+  userId    String
+  user      user           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  startedAt DateTime       @default(now())
+  endedAt   DateTime?
+  attempts  SkateAttempt[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId, startedAt])
+  @@index([userId, endedAt])
+}
+
+model SkateAttempt {
+  id          String        @id @default(cuid())
+  userId      String
+  user        user          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trickId     String
+  trick       SkateTrick    @relation(fields: [trickId], references: [id], onDelete: Cascade)
+  sessionId   String?
+  session     SkateSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  result      SkateResult
+  resultScore Int
+  speedScore  Int
+  notes       String?
+  attemptedAt DateTime      @default(now())
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([userId, attemptedAt])
+  @@index([trickId, attemptedAt])
+  @@index([sessionId])
 }

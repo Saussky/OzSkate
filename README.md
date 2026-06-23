@@ -52,5 +52,5 @@ psql -h localhost -U postgres -d ozskate
 # Start app on ec2
 
 ```bash
- pm2 start npm --name next-app -- run start
+ pm2 start npm --name OzSkate -- run start
  ```

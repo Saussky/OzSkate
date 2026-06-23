@@ -4,6 +4,7 @@ import Header from '@/components/ui/header/header';
 import { validateRequest } from '@/lib/cookies';
 import Script from 'next/script';
 import Footer from '@/components/ui/footer';
+import SiteChrome from '@/components/ui/siteChrome';
 
 export const metadata: Metadata = {
   title: 'OzSkate',
@@ -40,9 +41,12 @@ export default async function RootLayout({
         />
       </head>
       <body className="flex flex-col min-h-screen">
-        <Header user={user} />
-        {children}
-        <Footer />
+        <SiteChrome
+          header={<Header user={user} />}
+          footer={<Footer />}
+        >
+          {children}
+        </SiteChrome>
       </body>
     </html>
   );
