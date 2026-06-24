@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { validateRequest } from '@/lib/cookies';
 import { prisma } from '@/lib/prisma';
@@ -78,15 +79,21 @@ export default async function SkateStatsPage() {
                   <th className="px-3 py-3">Good+ %</th>
                   <th className="px-3 py-3">Avg speed</th>
                   <th className="px-3 py-3">Trend</th>
+                  <th className="px-3 py-3">Open</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {rows
                   .filter((row) => row.stats.attempts > 0)
                   .map(({ id, name, stats }) => (
-                    <tr key={id}>
+                    <tr key={id} className="hover:bg-gray-50">
                       <th className="sticky left-0 bg-white px-4 py-3 font-semibold">
-                        {name}
+                        <Link
+                          href={`/skate/stats/${id}`}
+                          className="text-gray-950 underline-offset-4 hover:underline"
+                        >
+                          {name}
+                        </Link>
                       </th>
                       <td className="px-3 py-3">{stats.attempts}</td>
                       <td className="px-3 py-3">{stats.lands}</td>
@@ -119,6 +126,14 @@ export default async function SkateStatsPage() {
                         }`}
                       >
                         {formatTrend(stats.recentTrend)}
+                      </td>
+                      <td className="px-3 py-3">
+                        <Link
+                          href={`/skate/stats/${id}`}
+                          className="rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100"
+                        >
+                          Details
+                        </Link>
                       </td>
                     </tr>
                   ))}
