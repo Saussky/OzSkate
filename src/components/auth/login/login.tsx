@@ -1,9 +1,12 @@
 'use client';
 import { FormEvent, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -16,7 +19,13 @@ export default function Login() {
       });
 
       if (res.ok) {
-        console.log('Login successful!');
+        const requestedPath = searchParams.get('next');
+        const nextPath =
+          requestedPath?.startsWith('/') && !requestedPath.startsWith('//')
+            ? requestedPath
+            : '/';
+        router.replace(nextPath);
+        router.refresh();
       } else {
         console.log('res', res);
       }

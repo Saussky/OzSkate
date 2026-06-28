@@ -21,6 +21,7 @@ export default function Header({ user }: HeaderProps) {
           src="/ozskate_logo.png"
           alt="OzSkate Logo"
           fill
+          sizes="150px"
           priority
           className="object-cover object-center mt-0.5"
         />
