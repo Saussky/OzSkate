@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_BEST_DAY_ATTEMPTS = 3;
 const MIN_BEST_SESSION_ATTEMPTS = 3;
-const DAILY_GRAPH_DAYS = 28;
+const SESSION_GRAPH_LIMIT = 12;
 
 type Attempt = {
   id: string;
@@ -22,15 +22,19 @@ type Attempt = {
   speedScore: number;
   notes: string | null;
   attemptedAt: Date;
-  session: { id: string; name: string } | null;
+  session: { id: string; name: string; startedAt: Date } | null;
 };
 
-type DailyPoint = {
-  key: string;
+type SessionPoint = {
+  id: string;
+  name: string;
   label: string;
+  startedAt: Date;
   attempts: number;
   averageResult: number | null;
   landPercentage: number | null;
+  goodOrBetterPercentage: number | null;
+  averageSpeed: number | null;
 };
 
 function average(values: number[]) {
@@ -92,55 +96,54 @@ function scoreTone(score: number | null) {
   return 'text-red-700';
 }
 
-function buildDailySeries(attempts: Attempt[], now = new Date()): DailyPoint[] {
-  const buckets = new Map<string, Attempt[]>();
+function buildSessionSeries(attempts: Attempt[]): SessionPoint[] {
+  const buckets = new Map<
+    string,
+    { name: string; startedAt: Date; attempts: Attempt[] }
+  >();
+
   for (const attempt of attempts) {
-    const key = formatDayKey(attempt.attemptedAt);
-    buckets.set(key, [...(buckets.get(key) ?? []), attempt]);
+    if (!attempt.session) continue;
+
+    const bucket = buckets.get(attempt.session.id) ?? {
+      name: attempt.session.name,
+      startedAt: attempt.session.startedAt,
+      attempts: [],
+    };
+    bucket.attempts.push(attempt);
+    buckets.set(attempt.session.id, bucket);
   }
 
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
+  return [...buckets.entries()]
+    .map(([id, session]) => {
+      const sessionAttempts = session.attempts;
 
-  return Array.from({ length: DAILY_GRAPH_DAYS }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - (DAILY_GRAPH_DAYS - 1 - index));
-    const key = formatDayKey(date);
-    const dayAttempts = buckets.get(key) ?? [];
-
-    return {
-      key,
-      label: new Intl.DateTimeFormat('en-AU', {
-        day: 'numeric',
-        month: 'short',
-      }).format(date),
-      attempts: dayAttempts.length,
-      averageResult: average(dayAttempts.map((attempt) => attempt.resultScore)),
-      landPercentage: percentage(
-        dayAttempts.filter((attempt) => attempt.resultScore > 0).length,
-        dayAttempts.length
-      ),
-    };
-  });
-}
-
-function dailyWindowSummary(points: DailyPoint[]) {
-  const activeDays = points.filter((point) => point.attempts > 0);
-
-  return {
-    activeDays: activeDays.length,
-    attempts: points.reduce((sum, point) => sum + point.attempts, 0),
-    averageDailyResult: average(
-      activeDays
-        .map((point) => point.averageResult)
-        .filter((value): value is number => value !== null)
-    ),
-    averageDailyLandPercentage: average(
-      activeDays
-        .map((point) => point.landPercentage)
-        .filter((value): value is number => value !== null)
-    ),
-  };
+      return {
+        id,
+        name: session.name,
+        label: new Intl.DateTimeFormat('en-AU', {
+          day: 'numeric',
+          month: 'short',
+        }).format(session.startedAt),
+        startedAt: session.startedAt,
+        attempts: sessionAttempts.length,
+        averageResult: average(
+          sessionAttempts.map((attempt) => attempt.resultScore)
+        ),
+        landPercentage: percentage(
+          sessionAttempts.filter((attempt) => attempt.resultScore > 0).length,
+          sessionAttempts.length
+        ),
+        goodOrBetterPercentage: percentage(
+          sessionAttempts.filter((attempt) => attempt.resultScore >= 4).length,
+          sessionAttempts.length
+        ),
+        averageSpeed: average(
+          sessionAttempts.map((attempt) => attempt.speedScore)
+        ),
+      };
+    })
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
 }
 
 function periodSummary(attempts: Attempt[]) {
@@ -177,7 +180,7 @@ function lineSegments(points: ({ x: number; y: number } | null)[]) {
   return segments;
 }
 
-function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
+function SessionImprovementGraph({ points }: { points: SessionPoint[] }) {
   const width = 640;
   const height = 260;
   const padding = { top: 18, right: 18, bottom: 44, left: 34 };
@@ -202,7 +205,7 @@ function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
         viewBox={`0 0 ${width} ${height}`}
         className="mt-4 h-auto w-full overflow-visible"
         role="img"
-        aria-label="Daily average result graph for the last 28 days"
+        aria-label="Session-by-session average result graph"
       >
         {[0, 1, 2, 3, 4, 5].map((score) => {
           const y = padding.top + ((5 - score) / 5) * chartHeight;
@@ -234,7 +237,7 @@ function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
           const x = padding.left + index * step;
           const barHeight = (point.attempts / maxAttempts) * 46;
           return (
-            <g key={point.key}>
+            <g key={point.id}>
               <rect
                 x={x - 4}
                 y={height - padding.bottom - barHeight}
@@ -243,7 +246,9 @@ function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
                 rx="2"
                 className="fill-gray-300"
               />
-              {(index === 0 || index === points.length - 1 || index % 7 === 0) && (
+              {(index === 0 ||
+                index === points.length - 1 ||
+                index % 3 === 0) && (
                 <text
                   x={x}
                   y={height - 16}
@@ -272,7 +277,7 @@ function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
         {plottedPoints.map((point, index) =>
           point ? (
             <circle
-              key={points[index].key}
+              key={points[index].id}
               cx={point.x}
               cy={point.y}
               r="4"
@@ -280,7 +285,7 @@ function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
               strokeWidth="3"
             >
               <title>
-                {points[index].label}: avg {formatNumber(points[index].averageResult)} from{' '}
+                {points[index].name}: avg {formatNumber(points[index].averageResult)} from{' '}
                 {plural(points[index].attempts, 'attempt')}
               </title>
             </circle>
@@ -303,7 +308,7 @@ function DailyImprovementGraph({ points }: { points: DailyPoint[] }) {
           <span className="h-2 w-5 rounded-full bg-gray-900" /> Avg result
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="h-3 w-2 rounded-sm bg-gray-300" /> Attempts/day
+          <span className="h-3 w-2 rounded-sm bg-gray-300" /> Attempts/session
         </span>
         <span>Score scale: 0 miss, 5 buttery</span>
       </div>
@@ -401,7 +406,7 @@ export default async function TrickStatsDetailPage({
           speedScore: true,
           notes: true,
           attemptedAt: true,
-          session: { select: { id: true, name: true } },
+          session: { select: { id: true, name: true, startedAt: true } },
         },
       },
     },
@@ -441,21 +446,28 @@ export default async function TrickStatsDetailPage({
     { label: 'Previous 7d', period: previousSevenPeriod },
     { label: 'All time', period: allPeriod },
   ];
-  const dailySeries = buildDailySeries(attempts, now);
-  const previousFourteenDaily = dailyWindowSummary(dailySeries.slice(0, 14));
-  const latestFourteenDaily = dailyWindowSummary(dailySeries.slice(14));
-  const dailyResultDelta =
-    latestFourteenDaily.averageDailyResult === null ||
-    previousFourteenDaily.averageDailyResult === null
+  const sessionSeries = buildSessionSeries(attempts);
+  const graphedSessions = sessionSeries.slice(-SESSION_GRAPH_LIMIT);
+  const latestSession = sessionSeries[sessionSeries.length - 1] ?? null;
+  const previousSession = sessionSeries[sessionSeries.length - 2] ?? null;
+  const sessionResultDelta =
+    latestSession?.averageResult === null ||
+    latestSession?.averageResult === undefined ||
+    previousSession?.averageResult === null ||
+    previousSession?.averageResult === undefined
       ? null
-      : latestFourteenDaily.averageDailyResult -
-        previousFourteenDaily.averageDailyResult;
-  const dailyLandDelta =
-    latestFourteenDaily.averageDailyLandPercentage === null ||
-    previousFourteenDaily.averageDailyLandPercentage === null
+      : latestSession.averageResult - previousSession.averageResult;
+  const sessionLandDelta =
+    latestSession?.landPercentage === null ||
+    latestSession?.landPercentage === undefined ||
+    previousSession?.landPercentage === null ||
+    previousSession?.landPercentage === undefined
       ? null
-      : latestFourteenDaily.averageDailyLandPercentage -
-        previousFourteenDaily.averageDailyLandPercentage;
+      : latestSession.landPercentage - previousSession.landPercentage;
+  const sessionedAttemptCount = sessionSeries.reduce(
+    (sum, session) => sum + session.attempts,
+    0
+  );
   const activeDays = new Set(attempts.map((attempt) => formatDayKey(attempt.attemptedAt)));
   const attemptsPerDay = new Map<string, Attempt[]>();
 
@@ -613,65 +625,73 @@ export default async function TrickStatsDetailPage({
           <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold">Daily improvement</h2>
+                <h2 className="text-lg font-semibold">Session-by-session improvement</h2>
                 <p className="mt-1 text-sm text-gray-600">
-                  Latest 14 calendar days compared with the previous 14.
+                  Latest session compared with the previous session. Graph shows up to the last {SESSION_GRAPH_LIMIT} sessions.
                 </p>
               </div>
               <p
                 className={`text-sm font-semibold ${
-                  dailyResultDelta !== null && dailyResultDelta > 0.05
+                  sessionResultDelta !== null && sessionResultDelta > 0.05
                     ? 'text-green-700'
-                    : dailyResultDelta !== null && dailyResultDelta < -0.05
+                    : sessionResultDelta !== null && sessionResultDelta < -0.05
                       ? 'text-red-700'
                       : 'text-gray-600'
                 }`}
               >
-                {dailyResultDelta === null
-                  ? 'Need both windows'
-                  : `${dailyResultDelta > 0 ? '+' : ''}${dailyResultDelta.toFixed(1)} avg result`}
+                {sessionResultDelta === null
+                  ? 'Need 2 sessions'
+                  : `${sessionResultDelta > 0 ? '+' : ''}${sessionResultDelta.toFixed(1)} avg result`}
               </p>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
-                <p className="text-xs uppercase tracking-wide text-gray-500">
-                  Avg daily result
-                </p>
-                <p className="mt-1 text-xl font-bold">
-                  {formatNumber(latestFourteenDaily.averageDailyResult)}
-                </p>
-                <p className="mt-1 text-xs text-gray-600">
-                  Previous {formatNumber(previousFourteenDaily.averageDailyResult)}
-                </p>
+            {sessionSeries.length === 0 ? (
+              <div className="mt-4 rounded-md border border-dashed border-gray-300 bg-gray-50 p-4 text-sm text-gray-600">
+                No sessioned attempts for this trick yet. Start a session from the Log tab to track session-by-session progression.
               </div>
-              <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
-                <p className="text-xs uppercase tracking-wide text-gray-500">
-                  Daily land rate
-                </p>
-                <p className="mt-1 text-xl font-bold">
-                  {formatNumber(latestFourteenDaily.averageDailyLandPercentage, '%')}
-                </p>
-                <p className="mt-1 text-xs text-gray-600">
-                  {dailyLandDelta === null
-                    ? 'Previous window missing'
-                    : `${dailyLandDelta > 0 ? '+' : ''}${dailyLandDelta.toFixed(1)} pts`}
-                </p>
-              </div>
-              <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
-                <p className="text-xs uppercase tracking-wide text-gray-500">
-                  Recent activity
-                </p>
-                <p className="mt-1 text-xl font-bold">
-                  {latestFourteenDaily.activeDays} active days
-                </p>
-                <p className="mt-1 text-xs text-gray-600">
-                  {latestFourteenDaily.attempts} attempts in latest 14d
-                </p>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-gray-500">
+                      Latest session avg
+                    </p>
+                    <p className="mt-1 text-xl font-bold">
+                      {formatNumber(latestSession?.averageResult ?? null)}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      Previous {formatNumber(previousSession?.averageResult ?? null)}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-gray-500">
+                      Latest land rate
+                    </p>
+                    <p className="mt-1 text-xl font-bold">
+                      {formatNumber(latestSession?.landPercentage ?? null, '%')}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      {sessionLandDelta === null
+                        ? 'Need previous session'
+                        : `${sessionLandDelta > 0 ? '+' : ''}${sessionLandDelta.toFixed(1)} pts`}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-xs uppercase tracking-wide text-gray-500">
+                      Session coverage
+                    </p>
+                    <p className="mt-1 text-xl font-bold">
+                      {sessionSeries.length} sessions
+                    </p>
+                    <p className="mt-1 text-xs text-gray-600">
+                      {sessionedAttemptCount} of {total} attempts in sessions
+                    </p>
+                  </div>
+                </div>
 
-            <DailyImprovementGraph points={dailySeries} />
+                <SessionImprovementGraph points={graphedSessions} />
+              </>
+            )}
           </section>
 
           <section className="grid gap-4 lg:grid-cols-2">
