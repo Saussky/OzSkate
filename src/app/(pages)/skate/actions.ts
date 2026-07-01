@@ -52,6 +52,7 @@ export async function createAttempt(
   ]);
 
   if (!trick) throw new Error('Trick not found');
+  if (!openSession) throw new Error('Start a session before logging attempts');
 
   const attempt = await prisma.skateAttempt.create({
     data: {

@@ -1,7 +1,8 @@
 'use client';
 
 import type { SkateResult } from '@prisma/client';
-import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
   createAttempt,
   createTrick,
@@ -42,10 +43,11 @@ export default function SkateLogger({
   );
   const [speedScore, setSpeedScore] = useState(3);
   const [notes, setNotes] = useState('');
-  const [search, setSearch] = useState('');
+  const [newTrickName, setNewTrickName] = useState('');
   const [attempts, setAttempts] = useState(initialAttempts);
   const [session, setSession] = useState(initialSession);
   const [sessionName, setSessionName] = useState('');
+  const [isAddingTrick, setIsAddingTrick] = useState(false);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [trickBusy, setTrickBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -86,20 +88,6 @@ export default function SkateLogger({
       // Logging still works when browser storage is unavailable.
     }
   }, [selectedTrickId, speedScore, storageKey]);
-
-  const filteredTricks = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase('en-AU');
-    if (!term) return tricks;
-    return tricks.filter((trick) =>
-      trick.name.toLocaleLowerCase('en-AU').includes(term)
-    );
-  }, [search, tricks]);
-
-  const exactTrickExists = tricks.some(
-    (trick) =>
-      trick.name.toLocaleLowerCase('en-AU') ===
-      search.trim().toLocaleLowerCase('en-AU')
-  );
 
   async function saveAttempt(
     tempId: string,
@@ -177,19 +165,35 @@ export default function SkateLogger({
     );
   }
 
-  async function addTrick() {
-    if (!search.trim()) return;
+  async function addTrick(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    const name = newTrickName.trim();
+    if (!name) return;
+
+    const existingTrick = tricks.find(
+      (trick) =>
+        trick.name.toLocaleLowerCase('en-AU') ===
+        name.toLocaleLowerCase('en-AU')
+    );
+    if (existingTrick) {
+      setSelectedTrickId(existingTrick.id);
+      setNewTrickName('');
+      setIsAddingTrick(false);
+      return;
+    }
+
     setTrickBusy(true);
     setMessage('');
     try {
-      const trick = await createTrick(search);
+      const trick = await createTrick(name);
       setTricks((current) =>
         current.some((item) => item.id === trick.id)
           ? current
           : [...current, trick].sort((a, b) => a.name.localeCompare(b.name))
       );
       setSelectedTrickId(trick.id);
-      setSearch('');
+      setNewTrickName('');
+      setIsAddingTrick(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not add trick');
     } finally {
@@ -241,6 +245,11 @@ export default function SkateLogger({
             {sessionBusy ? 'Working…' : session ? 'End session' : 'Start session'}
           </button>
         </div>
+        {message && (
+          <p className="mt-3 min-h-6 text-sm font-medium text-green-700" role="status">
+            {message}
+          </p>
+        )}
         {!session && (
           <input
             value={sessionName}
@@ -252,172 +261,197 @@ export default function SkateLogger({
         )}
       </section>
 
-      <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
-        <label
-          htmlFor="trick-search"
-          className="text-sm font-semibold text-gray-700"
-        >
-          Trick
-        </label>
-        <input
-          id="trick-search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search or add a trick"
-          autoComplete="off"
-          className="mt-2 min-h-12 w-full rounded border border-gray-400 px-3 text-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-        />
-        <div className="mt-3 flex max-h-36 flex-wrap gap-2 overflow-y-auto">
-          {filteredTricks.map((trick) => (
-            <button
-              key={trick.id}
-              type="button"
-              onClick={() => {
-                setSelectedTrickId(trick.id);
-                setSearch('');
-              }}
-              className={`min-h-11 rounded border px-3 text-sm ${
-                selectedTrickId === trick.id
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-gray-300 bg-white text-gray-800'
-              }`}
-            >
-              {trick.name}
-            </button>
-          ))}
-          {search.trim() && !exactTrickExists && (
-            <button
-              type="button"
-              onClick={addTrick}
-              disabled={trickBusy}
-              className="min-h-11 rounded border border-green-600 bg-green-50 px-3 text-sm font-medium text-green-800 disabled:opacity-50"
-            >
-              + Add “{search.trim()}”
-            </button>
-          )}
-        </div>
-      </section>
-
-      <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold">
-            {tricks.find((trick) => trick.id === selectedTrickId)?.name ??
-              'Choose a trick'}
-          </h1>
-          <span
-            className="min-h-6 text-sm font-medium text-green-700"
-            role="status"
-          >
-            {message}
-          </span>
-        </div>
-
-        <fieldset className="mt-4">
-          <legend className="text-sm font-semibold text-gray-700">Speed</legend>
-          <div className="mt-2 grid grid-cols-5 gap-2">
-            {[1, 2, 3, 4, 5].map((speed) => (
-              <button
-                key={speed}
-                type="button"
-                onClick={() => setSpeedScore(speed)}
-                className={`min-h-12 rounded border text-lg font-semibold ${
-                  speedScore === speed
-                    ? 'border-gray-900 bg-gray-900 text-white'
-                    : 'border-gray-300 bg-white'
-                }`}
-                aria-pressed={speedScore === speed}
-              >
-                {speed}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <label
-          htmlFor="attempt-notes"
-          className="mt-4 block text-sm font-semibold text-gray-700"
-        >
-          Notes <span className="font-normal text-gray-500">(optional)</span>
-        </label>
-        <input
-          id="attempt-notes"
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          maxLength={500}
-          placeholder="Quick note"
-          className="mt-2 min-h-11 w-full rounded border border-gray-300 px-3 text-base"
-        />
-
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {SKATE_RESULTS.map((option) => (
-            <button
-              key={option.result}
-              type="button"
-              onClick={() => logResult(option.result)}
-              className={`min-h-20 touch-manipulation rounded-lg border-2 px-2 text-left active:scale-[0.98] ${
-                option.score === 0
-                  ? 'border-red-400 bg-red-50'
-                  : option.score >= 4
-                    ? 'border-green-500 bg-green-50'
-                    : 'border-blue-300 bg-blue-50'
-              }`}
-            >
-              <span className="block text-2xl font-bold">{option.score}</span>
-              <span className="text-sm font-medium">{option.label}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold">Recent attempts</h2>
-        {attempts.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-500">
-            Your latest attempts will appear here.
+      {!session ? (
+        <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
+          <p className="text-sm text-gray-600">
+            Start a session to choose a trick and log attempts.
           </p>
-        ) : (
-          <ul className="mt-2 divide-y divide-gray-200">
-            {attempts.map((attempt) => (
-              <li
-                key={attempt.id}
-                className="flex min-h-14 items-center justify-between gap-3 py-2"
+        </section>
+      ) : (
+        <>
+          <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
+            <label
+              htmlFor="trick-select"
+              className="text-sm font-semibold text-gray-700"
+            >
+              Trick
+            </label>
+            <div className="mt-2 flex gap-2">
+              <select
+                id="trick-select"
+                value={selectedTrickId}
+                onChange={(event) => setSelectedTrickId(event.target.value)}
+                className="min-h-12 flex-1 rounded border border-gray-400 bg-white px-3 text-lg outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               >
-                <div>
-                  <p className="font-medium">
-                    {attempt.trick.name} · {RESULT_LABELS[attempt.result]}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    Speed {attempt.speedScore} ·{' '}
-                    {new Intl.DateTimeFormat('en-AU', {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    }).format(new Date(attempt.attemptedAt))}
-                  </p>
-                </div>
-                {attempt.status === 'failed' ? (
+                <option value="" disabled>
+                  {tricks.length === 0 ? 'No tricks yet' : 'Choose a trick'}
+                </option>
+                {tricks.map((trick) => (
+                  <option key={trick.id} value={trick.id}>
+                    {trick.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingTrick(true);
+                  setMessage('');
+                }}
+                disabled={trickBusy || isAddingTrick}
+                className="min-h-12 rounded border border-green-600 bg-green-50 px-4 text-sm font-medium text-green-800 disabled:opacity-50"
+              >
+                + Add
+              </button>
+            </div>
+            {isAddingTrick && (
+              <form onSubmit={addTrick} className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={newTrickName}
+                  onChange={(event) => setNewTrickName(event.target.value)}
+                  maxLength={80}
+                  placeholder="New trick name"
+                  autoComplete="off"
+                  className="min-h-11 flex-1 rounded border border-gray-300 px-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+                <button
+                  type="submit"
+                  disabled={!newTrickName.trim() || trickBusy}
+                  className="min-h-11 rounded border border-gray-900 bg-gray-900 px-4 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {trickBusy ? 'Saving…' : 'Save'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddingTrick(false);
+                    setNewTrickName('');
+                  }}
+                  disabled={trickBusy}
+                  className="min-h-11 rounded border border-gray-300 px-4 text-sm font-medium text-gray-700 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+          </section>
+
+          <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h1 className="text-lg font-semibold">
+                {tricks.find((trick) => trick.id === selectedTrickId)?.name ??
+                  'Choose a trick'}
+              </h1>
+            </div>
+
+            <fieldset className="mt-4">
+              <legend className="text-sm font-semibold text-gray-700">Speed</legend>
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {[1, 2, 3, 4, 5].map((speed) => (
                   <button
+                    key={speed}
                     type="button"
-                    onClick={() => retryAttempt(attempt)}
-                    className="min-h-10 rounded border border-red-400 px-3 text-sm font-medium text-red-700"
-                  >
-                    Retry
-                  </button>
-                ) : (
-                  <span
-                    className={`text-xs font-medium ${
-                      attempt.status === 'pending'
-                        ? 'text-amber-700'
-                        : 'text-green-700'
+                    onClick={() => setSpeedScore(speed)}
+                    className={`min-h-12 rounded border text-lg font-semibold ${
+                      speedScore === speed
+                        ? 'border-gray-900 bg-gray-900 text-white'
+                        : 'border-gray-300 bg-white'
                     }`}
+                    aria-pressed={speedScore === speed}
                   >
-                    {attempt.status === 'pending' ? 'Saving…' : 'Saved'}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+                    {speed}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <label
+              htmlFor="attempt-notes"
+              className="mt-4 block text-sm font-semibold text-gray-700"
+            >
+              Notes <span className="font-normal text-gray-500">(optional)</span>
+            </label>
+            <input
+              id="attempt-notes"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              maxLength={500}
+              placeholder="Quick note"
+              className="mt-2 min-h-11 w-full rounded border border-gray-300 px-3 text-base"
+            />
+
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {SKATE_RESULTS.map((option) => (
+                <button
+                  key={option.result}
+                  type="button"
+                  onClick={() => logResult(option.result)}
+                  className={`min-h-20 touch-manipulation rounded-lg border-2 px-2 text-left active:scale-[0.98] ${
+                    option.score === 0
+                      ? 'border-red-400 bg-red-50'
+                      : option.score >= 4
+                        ? 'border-green-500 bg-green-50'
+                        : 'border-blue-300 bg-blue-50'
+                  }`}
+                >
+                  <span className="block text-2xl font-bold">{option.score}</span>
+                  <span className="text-sm font-medium">{option.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
+            <h2 className="font-semibold">Recent attempts</h2>
+            {attempts.length === 0 ? (
+              <p className="mt-3 text-sm text-gray-500">
+                Your latest attempts will appear here.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-gray-200">
+                {attempts.map((attempt) => (
+                  <li
+                    key={attempt.id}
+                    className="flex min-h-14 items-center justify-between gap-3 py-2"
+                  >
+                    <div>
+                      <p className="font-medium">
+                        {attempt.trick.name} · {RESULT_LABELS[attempt.result]}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        Speed {attempt.speedScore} ·{' '}
+                        {new Intl.DateTimeFormat('en-AU', {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        }).format(new Date(attempt.attemptedAt))}
+                      </p>
+                    </div>
+                    {attempt.status === 'failed' ? (
+                      <button
+                        type="button"
+                        onClick={() => retryAttempt(attempt)}
+                        className="min-h-10 rounded border border-red-400 px-3 text-sm font-medium text-red-700"
+                      >
+                        Retry
+                      </button>
+                    ) : (
+                      <span
+                        className={`text-xs font-medium ${
+                          attempt.status === 'pending'
+                            ? 'text-amber-700'
+                            : 'text-green-700'
+                        }`}
+                      >
+                        {attempt.status === 'pending' ? 'Saving…' : 'Saved'}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }
