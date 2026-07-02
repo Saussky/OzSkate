@@ -31,6 +31,7 @@ export default async function SkateStatsPage() {
       attempts: {
         orderBy: { attemptedAt: 'desc' },
         select: {
+          result: true,
           resultScore: true,
           speedScore: true,
           attemptedAt: true,

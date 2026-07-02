@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { validateRequest } from '@/lib/cookies';
 import { prisma } from '@/lib/prisma';
 import { RESULT_LABELS, SKATE_RESULTS } from '@/lib/skate/constants';
-import { calculateTrickStats } from '@/lib/skate/domain';
+import { calculateTrickStats, isLandedResult } from '@/lib/skate/domain';
 
 export const metadata: Metadata = {
   title: 'Trick stats',
@@ -131,7 +131,7 @@ function buildSessionSeries(attempts: Attempt[]): SessionPoint[] {
           sessionAttempts.map((attempt) => attempt.resultScore)
         ),
         landPercentage: percentage(
-          sessionAttempts.filter((attempt) => attempt.resultScore > 0).length,
+          sessionAttempts.filter((attempt) => isLandedResult(attempt.result)).length,
           sessionAttempts.length
         ),
         goodOrBetterPercentage: percentage(
@@ -147,7 +147,7 @@ function buildSessionSeries(attempts: Attempt[]): SessionPoint[] {
 }
 
 function periodSummary(attempts: Attempt[]) {
-  const lands = attempts.filter((attempt) => attempt.resultScore > 0);
+  const lands = attempts.filter((attempt) => isLandedResult(attempt.result));
   return {
     attempts: attempts.length,
     landPercentage: percentage(lands.length, attempts.length),
@@ -310,7 +310,7 @@ function SessionImprovementGraph({ points }: { points: SessionPoint[] }) {
         <span className="inline-flex items-center gap-1">
           <span className="h-3 w-2 rounded-sm bg-gray-300" /> Attempts/session
         </span>
-        <span>Score scale: 0 miss, 5 buttery</span>
+        <span>Score scale: 0 miss/stomped, 5 buttery</span>
       </div>
     </div>
   );
@@ -322,7 +322,7 @@ function streaks(attemptsNewestFirst: Attempt[]) {
   let runningLandStreak = 0;
 
   for (const attempt of oldestFirst) {
-    if (attempt.resultScore > 0) {
+    if (isLandedResult(attempt.result)) {
       runningLandStreak += 1;
       bestLandStreak = Math.max(bestLandStreak, runningLandStreak);
     } else {
@@ -332,7 +332,7 @@ function streaks(attemptsNewestFirst: Attempt[]) {
 
   let currentLandStreak = 0;
   for (const attempt of attemptsNewestFirst) {
-    if (attempt.resultScore <= 0) break;
+    if (!isLandedResult(attempt.result)) break;
     currentLandStreak += 1;
   }
 
@@ -419,10 +419,10 @@ export default async function TrickStatsDetailPage({
   const stats = calculateTrickStats(attempts);
   const now = new Date();
   const latestAttempt = attempts[0] ?? null;
-  const latestLand = attempts.find((attempt) => attempt.resultScore > 0) ?? null;
+  const latestLand = attempts.find((attempt) => isLandedResult(attempt.result)) ?? null;
   const bestAttempt =
     attempts
-      .filter((attempt) => attempt.resultScore > 0)
+      .filter((attempt) => isLandedResult(attempt.result))
       .sort(
         (a, b) =>
           b.resultScore - a.resultScore ||
@@ -486,7 +486,7 @@ export default async function TrickStatsDetailPage({
         attempts: dayAttempts.length,
         averageResult: average(dayAttempts.map((attempt) => attempt.resultScore)),
         landPercentage: percentage(
-          dayAttempts.filter((attempt) => attempt.resultScore > 0).length,
+          dayAttempts.filter((attempt) => isLandedResult(attempt.result)).length,
           dayAttempts.length
         ),
       }))
@@ -508,7 +508,7 @@ export default async function TrickStatsDetailPage({
         attempts: session.attempts.length,
         averageResult: average(session.attempts.map((attempt) => attempt.resultScore)),
         landPercentage: percentage(
-          session.attempts.filter((attempt) => attempt.resultScore > 0).length,
+          session.attempts.filter((attempt) => isLandedResult(attempt.result)).length,
           session.attempts.length
         ),
       }))
@@ -525,7 +525,7 @@ export default async function TrickStatsDetailPage({
       speed,
       attempts: speedAttempts.length,
       landPercentage: percentage(
-        speedAttempts.filter((attempt) => attempt.resultScore > 0).length,
+        speedAttempts.filter((attempt) => isLandedResult(attempt.result)).length,
         speedAttempts.length
       ),
       averageResult: average(speedAttempts.map((attempt) => attempt.resultScore)),

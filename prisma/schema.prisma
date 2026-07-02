@@ -175,6 +175,7 @@ enum UpdateType {
 
 enum SkateResult {
   DID_NOT_LAND
+  STOMPED
   LANDED_GROSS
   LANDED_SLOPPY
   LANDED_FINE

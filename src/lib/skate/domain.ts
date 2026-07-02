@@ -1,7 +1,8 @@
 import type { SkateResult } from '@prisma/client';
-import { SKATE_RESULTS } from './constants';
+import { LANDED_RESULTS, SKATE_RESULTS } from './constants';
 
 export type StatsAttempt = {
+  result: SkateResult;
   resultScore: number;
   speedScore: number;
   attemptedAt: Date;
@@ -35,6 +36,10 @@ export function resultScoreFor(result: SkateResult) {
   return option.score;
 }
 
+export function isLandedResult(result: SkateResult) {
+  return LANDED_RESULTS.has(result);
+}
+
 function average(values: number[]) {
   if (values.length === 0) return null;
   return values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -49,7 +54,7 @@ export function calculateTrickStats(
   attempts: StatsAttempt[],
   now = new Date()
 ): TrickStats {
-  const landed = attempts.filter((attempt) => attempt.resultScore > 0);
+  const landed = attempts.filter((attempt) => isLandedResult(attempt.result));
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
   const currentStart = new Date(now.getTime() - sevenDaysMs);
   const previousStart = new Date(now.getTime() - sevenDaysMs * 2);

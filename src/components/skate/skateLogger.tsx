@@ -25,6 +25,12 @@ type RecentAttempt = {
   status: 'pending' | 'saved' | 'failed';
 };
 
+const RESULT_ROWS: SkateResult[][] = [
+  ['DID_NOT_LAND', 'STOMPED'],
+  ['LANDED_GROSS', 'LANDED_SLOPPY', 'LANDED_FINE'],
+  ['LANDED_GOOD', 'LANDED_BUTTERY'],
+];
+
 export default function SkateLogger({
   userId,
   initialTricks,
@@ -380,23 +386,43 @@ export default function SkateLogger({
               className="mt-2 min-h-11 w-full rounded border border-gray-300 px-3 text-base"
             />
 
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {SKATE_RESULTS.map((option) => (
-                <button
-                  key={option.result}
-                  type="button"
-                  onClick={() => logResult(option.result)}
-                  className={`min-h-20 touch-manipulation rounded-lg border-2 px-2 text-left active:scale-[0.98] ${
-                    option.score === 0
-                      ? 'border-red-400 bg-red-50'
-                      : option.score >= 4
-                        ? 'border-green-500 bg-green-50'
-                        : 'border-blue-300 bg-blue-50'
+            <div className="mt-4 space-y-2">
+              {RESULT_ROWS.map((row) => (
+                <div
+                  key={row.join('-')}
+                  className={`grid gap-2 ${
+                    row.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
                   }`}
                 >
-                  <span className="block text-2xl font-bold">{option.score}</span>
-                  <span className="text-sm font-medium">{option.label}</span>
-                </button>
+                  {row.map((result) => {
+                    const option = SKATE_RESULTS.find(
+                      (item) => item.result === result
+                    );
+                    if (!option) return null;
+
+                    return (
+                      <button
+                        key={option.result}
+                        type="button"
+                        onClick={() => logResult(option.result)}
+                        className={`min-h-20 touch-manipulation rounded-lg border-2 px-2 text-left active:scale-[0.98] ${
+                          option.score === 0
+                            ? 'border-red-400 bg-red-50'
+                            : option.score >= 4
+                              ? 'border-green-500 bg-green-50'
+                              : 'border-blue-300 bg-blue-50'
+                        }`}
+                      >
+                        <span className="block text-2xl font-bold">
+                          {option.score}
+                        </span>
+                        <span className="text-sm font-medium">
+                          {option.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               ))}
             </div>
           </section>

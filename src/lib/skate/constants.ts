@@ -24,6 +24,12 @@ export const SKATE_RESULTS: {
     shortLabel: 'Miss',
   },
   {
+    result: 'STOMPED',
+    score: 0,
+    label: 'Stomped',
+    shortLabel: 'Stomped',
+  },
+  {
     result: 'LANDED_GROSS',
     score: 1,
     label: 'Gross',
@@ -58,3 +64,9 @@ export const SKATE_RESULTS: {
 export const RESULT_LABELS = Object.fromEntries(
   SKATE_RESULTS.map(({ result, label }) => [result, label])
 ) as Record<SkateResult, string>;
+
+export const LANDED_RESULTS = new Set<SkateResult>(
+  SKATE_RESULTS.filter(
+    ({ result }) => result !== 'DID_NOT_LAND' && result !== 'STOMPED'
+  ).map(({ result }) => result)
+);
