@@ -9,21 +9,12 @@ import {
   endSession,
   startSession,
 } from '@/app/(pages)/skate/actions';
-import { RESULT_LABELS, SKATE_RESULTS } from '@/lib/skate/constants';
+import { SKATE_RESULTS } from '@/lib/skate/constants';
+import { isLandedResult } from '@/lib/skate/domain';
 
 type Trick = { id: string; name: string };
 type ActiveSession = { id: string; name: string; startedAt: string };
-type RecentAttempt = {
-  id: string;
-  result: SkateResult;
-  resultScore: number;
-  speedScore: number;
-  notes: string | null;
-  attemptedAt: string;
-  trick: Trick;
-  session: { id: string; name: string } | null;
-  status: 'pending' | 'saved' | 'failed';
-};
+type SessionAttempt = { trickId: string; result: SkateResult };
 
 const RESULT_ROWS: SkateResult[][] = [
   ['DID_NOT_LAND', 'STOMPED'],
@@ -34,12 +25,12 @@ const RESULT_ROWS: SkateResult[][] = [
 export default function SkateLogger({
   userId,
   initialTricks,
-  initialAttempts,
+  initialSessionAttempts,
   initialSession,
 }: {
   userId: string;
   initialTricks: Trick[];
-  initialAttempts: RecentAttempt[];
+  initialSessionAttempts: SessionAttempt[];
   initialSession: ActiveSession | null;
 }) {
   const storageKey = `ozskate:tracker-selection:${userId}`;
@@ -50,7 +41,7 @@ export default function SkateLogger({
   const [speedScore, setSpeedScore] = useState(3);
   const [notes, setNotes] = useState('');
   const [newTrickName, setNewTrickName] = useState('');
-  const [attempts, setAttempts] = useState(initialAttempts);
+  const [sessionAttempts, setSessionAttempts] = useState(initialSessionAttempts);
   const [session, setSession] = useState(initialSession);
   const [sessionName, setSessionName] = useState('');
   const [isAddingTrick, setIsAddingTrick] = useState(false);
@@ -95,13 +86,20 @@ export default function SkateLogger({
     }
   }, [selectedTrickId, speedScore, storageKey]);
 
+  const currentTrickSessionAttempts = sessionAttempts.filter(
+    (attempt) => attempt.trickId === selectedTrickId
+  );
+  const currentTrickSessionLands = currentTrickSessionAttempts.filter(
+    (attempt) => isLandedResult(attempt.result)
+  ).length;
+
   async function saveAttempt(
-    tempId: string,
     trick: Trick,
     result: SkateResult,
     attemptSpeed: number,
     attemptNotes: string
   ) {
+    const activeSessionId = session?.id;
     try {
       const saved = await createAttempt(
         trick.id,
@@ -109,22 +107,16 @@ export default function SkateLogger({
         attemptSpeed,
         attemptNotes
       );
-      setAttempts((current) =>
-        current.map((attempt) =>
-          attempt.id === tempId
-            ? { ...saved, status: 'saved' as const }
-            : attempt
-        )
-      );
+      if (saved.session?.id === activeSessionId) {
+        setSessionAttempts((current) => [
+          ...current,
+          { trickId: saved.trick.id, result: saved.result },
+        ]);
+      }
       setMessage('Saved');
       window.setTimeout(() => setMessage(''), 800);
     } catch {
-      setAttempts((current) =>
-        current.map((attempt) =>
-          attempt.id === tempId ? { ...attempt, status: 'failed' } : attempt
-        )
-      );
-      setMessage('Save failed — tap retry');
+      setMessage('Save failed');
     }
   }
 
@@ -135,40 +127,10 @@ export default function SkateLogger({
       return;
     }
 
-    const resultScore =
-      SKATE_RESULTS.find((item) => item.result === result)?.score ?? 0;
-    const tempId = `pending-${crypto.randomUUID()}`;
     const attemptNotes = notes;
-    const optimistic: RecentAttempt = {
-      id: tempId,
-      result,
-      resultScore,
-      speedScore,
-      notes: attemptNotes.trim() || null,
-      attemptedAt: new Date().toISOString(),
-      trick,
-      session,
-      status: 'pending',
-    };
 
-    setAttempts((current) => [optimistic, ...current].slice(0, 12));
     setNotes('');
-    void saveAttempt(tempId, trick, result, speedScore, attemptNotes);
-  }
-
-  function retryAttempt(attempt: RecentAttempt) {
-    setAttempts((current) =>
-      current.map((item) =>
-        item.id === attempt.id ? { ...item, status: 'pending' } : item
-      )
-    );
-    void saveAttempt(
-      attempt.id,
-      attempt.trick,
-      attempt.result,
-      attempt.speedScore,
-      attempt.notes ?? ''
-    );
+    void saveAttempt(trick, result, speedScore, attemptNotes);
   }
 
   async function addTrick(event?: FormEvent<HTMLFormElement>) {
@@ -214,9 +176,11 @@ export default function SkateLogger({
       if (session) {
         await endSession();
         setSession(null);
+        setSessionAttempts([]);
       } else {
         const started = await startSession(sessionName);
         setSession(started);
+        setSessionAttempts([]);
         setSessionName('');
       }
     } catch {
@@ -427,54 +391,18 @@ export default function SkateLogger({
             </div>
           </section>
 
-          <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
-            <h2 className="font-semibold">Recent attempts</h2>
-            {attempts.length === 0 ? (
-              <p className="mt-3 text-sm text-gray-500">
-                Your latest attempts will appear here.
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y divide-gray-200">
-                {attempts.map((attempt) => (
-                  <li
-                    key={attempt.id}
-                    className="flex min-h-14 items-center justify-between gap-3 py-2"
-                  >
-                    <div>
-                      <p className="font-medium">
-                        {attempt.trick.name} · {RESULT_LABELS[attempt.result]}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Speed {attempt.speedScore} ·{' '}
-                        {new Intl.DateTimeFormat('en-AU', {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                        }).format(new Date(attempt.attemptedAt))}
-                      </p>
-                    </div>
-                    {attempt.status === 'failed' ? (
-                      <button
-                        type="button"
-                        onClick={() => retryAttempt(attempt)}
-                        className="min-h-10 rounded border border-red-400 px-3 text-sm font-medium text-red-700"
-                      >
-                        Retry
-                      </button>
-                    ) : (
-                      <span
-                        className={`text-xs font-medium ${
-                          attempt.status === 'pending'
-                            ? 'text-amber-700'
-                            : 'text-green-700'
-                        }`}
-                      >
-                        {attempt.status === 'pending' ? 'Saving…' : 'Saved'}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+          <section className="rounded-lg border border-gray-300 bg-white p-5 text-center shadow-sm">
+            <p className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+              Current session
+            </p>
+            <p className="mt-1 text-base font-medium text-gray-700">
+              {tricks.find((trick) => trick.id === selectedTrickId)?.name ??
+                'Choose a trick'}
+            </p>
+            <p className="mt-3 text-6xl font-bold leading-none tabular-nums text-gray-950">
+              {currentTrickSessionLands}/{currentTrickSessionAttempts.length}
+            </p>
+            <p className="mt-2 text-sm text-gray-600">lands / attempts</p>
           </section>
         </>
       )}

@@ -7,42 +7,29 @@ export default async function SkatePage() {
   const { user } = await validateRequest();
   if (!user) redirect('/login?next=/skate');
 
-  const [tricks, recentAttempts, openSession] = await Promise.all([
+  const [tricks, openSession] = await Promise.all([
     prisma.skateTrick.findMany({
       where: { userId: user.id },
       orderBy: { name: 'asc' },
       select: { id: true, name: true },
-    }),
-    prisma.skateAttempt.findMany({
-      where: { userId: user.id },
-      orderBy: { attemptedAt: 'desc' },
-      take: 12,
-      select: {
-        id: true,
-        result: true,
-        resultScore: true,
-        speedScore: true,
-        notes: true,
-        attemptedAt: true,
-        trick: { select: { id: true, name: true } },
-        session: { select: { id: true, name: true } },
-      },
     }),
     prisma.skateSession.findFirst({
       where: { userId: user.id, endedAt: null },
       select: { id: true, name: true, startedAt: true },
     }),
   ]);
+  const sessionAttempts = openSession
+    ? await prisma.skateAttempt.findMany({
+        where: { userId: user.id, sessionId: openSession.id },
+        select: { trickId: true, result: true },
+      })
+    : [];
 
   return (
     <SkateLogger
       userId={user.id}
       initialTricks={tricks}
-      initialAttempts={recentAttempts.map((attempt) => ({
-        ...attempt,
-        attemptedAt: attempt.attemptedAt.toISOString(),
-        status: 'saved' as const,
-      }))}
+      initialSessionAttempts={sessionAttempts}
       initialSession={
         openSession
           ? {
