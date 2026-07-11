@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import SkateAttempts from '@/components/skate/skateAttempts';
 import { validateRequest } from '@/lib/cookies';
 import { prisma } from '@/lib/prisma';
 import { RESULT_LABELS, SKATE_RESULTS } from '@/lib/skate/constants';
@@ -559,6 +560,19 @@ export default async function TrickStatsDetailPage({
         </div>
       ) : (
         <div className="space-y-4">
+          <section className="rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
+            <h2 className="text-lg font-semibold">Recent attempts</h2>
+            <p className="mt-1 text-sm text-gray-600">
+              Oldest to newest across your latest 100 attempts.
+            </p>
+            <div className="mt-4 overflow-x-auto pb-1">
+              <SkateAttempts
+                attempts={attempts.slice(0, 100).reverse()}
+                className="w-max"
+              />
+            </div>
+          </section>
+
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Land rate"
